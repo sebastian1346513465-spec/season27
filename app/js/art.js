@@ -8,7 +8,7 @@ export const PETS = {
   shiba: { name: 'Shiba', price: 500, on: 'move', perk: '+10% on training', color: '#FFB057', kind: 'land', size: 86, mid: [0, 43, 12], low: 0, yaw: -.5, clip: 4, credit: ['quander', '9abfce885a834399b2c3ccaed51cd474'] },
   butterfly: { name: 'Blue butterfly', price: 600, on: 'urge', perk: '+20% on beating urges', color: '#2FA8FF', kind: 'fly', size: 2, mid: [0, .9, -.1], yaw: -.6, credit: ['Kianga', '1684014e89534311b149b165828c23dc'] },
   hummer: { name: 'Hummingbird', price: 700, on: 'food', perk: '+20% on meals', color: '#1FD6C8', kind: 'fly', size: .47, mid: [0, .04, .19], yaw: -.6, credit: ['TadenStar', '4e6d591f6e50493aa5e31355084fc4e8'] },
-  crow: { name: 'Crow', price: 900, on: 'focus', perk: '+15% on focus', color: '#8C7BFF', kind: 'land', size: 44, mid: [0, -44, 14], low: -64.5, yaw: -.8, from: 5, sway: true, credit: ['Alexei Ostapenko', 'd5a9b0df4da3493688b63ce42c8a83e2'] },
+  crow: { name: 'Crow', price: 900, on: 'focus', perk: '+15% on focus', color: '#8C7BFF', kind: 'land', size: 51.48, mid: [0, -44, 14], low: -64.5, yaw: -.8, from: 5, sway: true, credit: ['Alexei Ostapenko', 'd5a9b0df4da3493688b63ce42c8a83e2'] },
   dolphin: { name: 'Dolphin', price: 1200, on: 'water', perk: '+20% on water', color: '#5FB8FF', kind: 'swim', size: 1.75, mid: [0, 0, -.5], yaw: -.95, credit: ['DigitalLife3D', '2ec20f15b08c4c2fb16e4df5d837b893'] },
   jelly: { name: 'Crystal jelly', fix: m => m.color?.set('#B99BFF'), price: 1400, on: 'urge', perk: '+30% on beating urges', color: '#B48CFF', kind: 'fly', height: .72, size: 9.4, mid: [-.5, -3.9, .3], credit: ['n-', '38ac0d91213d447eb3366f615298ce8f'] },
   shark: { name: 'Hammerhead', price: 1800, on: 'move', perk: '+15% on training', color: '#6FA0C8', kind: 'swim', size: 2.5, mid: [0, -.27, -.67], yaw: -.9, credit: ['DigitalLife3D', '77d52f2b0e084fe7bcefbc86b920f080'] },
@@ -18,7 +18,7 @@ export const PETS = {
   stag: { name: 'Ghost stag', price: 2800, on: 'focus', perk: '+20% on focus', color: '#7FF3FF', kind: 'land', size: 690, mid: [0, 341, 80], low: 0, yaw: -.7, still: true, credit: ['HenryBoadle', '2ce5ec0844114576a247b1de2011e0c7'] },
   wolf: { name: 'Alpha wolf', price: 2400, on: 'focus', perk: '+20% on focus', color: '#A9B7CC', kind: 'land', size: 980, mid: [0, 460, -60], low: -8, yaw: -.8, clip: 1, dull: [0, .6], credit: ['PrinceAli', 'eabfb1220f3d4c4c88f3216bcf3d3bd0'] },
   trex: { name: 'T-rex', price: 3200, on: 'move', perk: '+25% on training', color: '#9BD24A', kind: 'land', size: 235, mid: [0, 64, -10], low: -1, yaw: -.8, from: 11.5, credit: ['artStevenz', '512712b314404760a860389ebd0ce78a'] },
-  dragon: { name: 'Dragon', price: 4000, on: 'all', perk: '+10% on everything', color: '#FF4B2B', kind: 'fly', height: .55, size: 3.7, mid: [0, 2.6, -.4], yaw: -.5, credit: ['LasquetiSpice', 'eca98cf6cd084c1596cecf716e110c29'] },
+  dragon: { name: 'Dragon', price: 4000, on: 'all', perk: '+10% on everything', color: '#FF4B2B', kind: 'fly', height: .55, size: 5, mid: [0, 2.6, -.4], yaw: -.5, credit: ['LasquetiSpice', 'eca98cf6cd084c1596cecf716e110c29'] },
   hellwolf: { name: 'Hell wolf', price: 0, tame: 10, on: 'urge', perk: '+50% on beating urges', color: '#FF2D3F', kind: 'land', size: 150, mid: [7, 46, 12], low: -6, yaw: -.7, speed: .55, credit: ['Fubbi', '551f8788eb3f4b09b644ddf9b6f76db8'] },
 };
 export const pageOf = p => SK + p.credit[1];
