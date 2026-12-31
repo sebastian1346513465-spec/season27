@@ -8,7 +8,7 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
-      - run: node --test tests/
+      - run: node --test tests/*.test.js
       - uses: actions/upload-pages-artifact@v3
         with: { path: app }
       - id: d
