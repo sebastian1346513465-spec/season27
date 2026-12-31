@@ -1,0 +1,4 @@
+pc/data/
+node_modules/
+*.log
+start-hidden.vbs

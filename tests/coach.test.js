@@ -1,0 +1,6 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { quickReply as q } from '../app/js/coach.js'; import { GUIDES, WORKOUTS } from '../app/js/content.js';
+const s={next:{id:'bed',title:'Make your bed'}}; const act=t=>q(t,s)?.acts[0]?.act;
+test('crisis always wins',()=>{for(const t of ['i want to die','I don’t want to be here anymore and im horny','been cutting myself'])assert.equal(q(t,s).kind,'care',t)});
+test('intents',()=>{assert.equal(act('im tempted'),'urge');assert.equal(act('i relapsed'),'slip');assert.equal(act('how do i debloat'),'guide');assert.equal(act('been listening to music all day'),'walk');assert.equal(act('im bored'),'task');assert.equal(act('i drank 2 cups of water'),'water');assert.equal(act('i just ate eggs'),'food');assert.equal(act('analyze my face'),'face');assert.equal(act('cant sleep'),'journal');assert.equal(q('tell me about the roman empire',s),null)});
+test('every guide renders for every answer',()=>{for(const g of Object.values(GUIDES)){const n=g.ask.map(a=>a[1].length);for(let i=0;i<4;i++){const a=n.map(k=>i%k);const it=g.items(a);assert.ok(it.length&&it.every(x=>x.name&&x.why&&x.how));const h=typeof g.habits==='function'?g.habits(a):g.habits;assert.ok(h.length)}if(g.ask.some(a=>a[2]!=null))assert.ok(g.see)}});
