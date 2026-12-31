@@ -30,3 +30,16 @@ test('daily three: same for a date, one from each group, count real work only',(
 test('a shield saves a streak once, only if bought before the miss',()=>{const d=i=>c.addDays('2027-01-04',i),set=new Set([0,1,3,5].map(d));
  assert.deepEqual(c.streaks(set,d(5),[d(1)]),{current:4,longest:4,shields:0});assert.equal(c.streaks(set,d(5),[d(5)]).current,1);assert.equal(c.streaks(set,d(5),[d(5)]).shields,1)});
 test('double hour doubles credits, never points, and runs out',()=>{assert.deepEqual(c.reward(20,{double:true}),{xp:20,coins:40});const k='2027-01-04',t=at(k,12),e=[{id:'z',t,d:k,k:'double',cost:75,until:t+3600e3}];assert.ok(c.summarize(e,t+1000).double);assert.equal(c.summarize(e,t+3601e3).double,0)});
+
+test('stats start from the answers and only rise with real actions', () => {
+  const low = c.baseStats({ lost: 9, back: ['phone', 'habit', 'routine', 'quit'], enough: 'never', goals: ['size'] }), high = c.baseStats({ lost: 1, enough: 'most' });
+  assert.ok(low.all < high.all && low.focus >= 18 && high.body <= 70);
+  assert.deepEqual(c.statsOf(low, c.statCounts([])), low);
+  const after = c.statsOf(low, c.statCounts(Array.from({ length: 50 }, () => ({ k: 'done', on: 'move' }))));
+  assert.ok(after.body > low.body && after.discipline > low.discipline && after.body <= 99);
+});
+test('trophies count real events and unlock at their goal', () => {
+  const ev = n => Array.from({ length: n }, (_, i) => ({ id: 'u' + i, t: 1000 + i, d: '2027-01-01', k: 'urge', res: 'won' }));
+  const at = n => c.trophiesOf(c.summarize(ev(n), Date.parse('2027-01-01T12:00'))).find(t => t.id === 'urge25');
+  assert.equal(at(24).done, false); assert.equal(at(24).have, 24); assert.equal(at(25).done, true);
+});

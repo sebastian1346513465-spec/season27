@@ -139,6 +139,40 @@ export function questsFor(key, ev) {
   return QUESTS.map((g, i) => { const [id, title, need, act] = g[(n + Math.floor(n / 3) * i) % 3], have = Math.min(need, at[id]()); return { id, title, need, act, have, done: have >= need }; });
 }
 
+/* ---------- your four stats ---------- */
+export const STATS = [['body', 'Body'], ['focus', 'Focus'], ['discipline', 'Discipline'], ['calm', 'Calm']];
+const mean = o => ({ ...o, all: Math.round(STATS.reduce((n, [k]) => n + o[k], 0) / 4) });
+// Starting numbers out of the setup answers: fewer lost hours and fewer blockers start you higher.
+export function baseStats({ lost = 4, back = [], enough = 'some', goals = [] }) {
+  const has = x => back.includes(x) ? 1 : 0, e = { most: 10, some: 4, rare: -2, never: -6 }[enough] ?? 0, fix = v => Math.round(Math.max(18, Math.min(70, v)));
+  return mean({ body: fix(48 + e - (goals.includes('size') ? 6 : 0) - (goals.includes('sleep') ? 4 : 0) - (goals.includes('food') ? 4 : 0)), focus: fix(58 + e - lost * 2.4 - has('phone') * 6 - (goals.includes('grades') ? 4 : 0)), discipline: fix(50 + e - has('routine') * 8 - has('quit') * 7 - has('habit') * 4), calm: fix(52 + e - has('habit') * 6 - has('lost') * 4 - (goals.includes('calm') ? 7 : 0)) });
+}
+const PACE = { body: 1100, focus: 130, discipline: 1300, calm: 260 }; // real actions it takes to close most of the gap to 99
+export function statCounts(ev) {
+  const n = { body: 0, focus: 0, discipline: 0, calm: 0 };
+  for (const e of ev) {
+    if (e.k === 'food' || e.k === 'water') n.body++; if (e.on === 'move') n.body += 6; if (e.on === 'focus') n.focus++;
+    if (e.k === 'done' && !e.late) n.discipline++; if (e.k === 'breathe' || e.k === 'note') n.calm++; if (e.k === 'urge' && e.res === 'won') n.calm += 2;
+  }
+  return n;
+}
+export const statsOf = (base, n) => mean(Object.fromEntries(STATS.map(([k]) => [k, Math.round(base[k] + (99 - base[k]) * (1 - Math.exp(-n[k] / PACE[k])))])));
+
+/* ---------- trophies ---------- */
+export const TROPHY_PRIZE = 50;
+const n = (ev, k, f = () => true) => ev.filter(e => e.k === k && f(e)).length;
+const TROPHIES = [
+  ['first', 'First step', 'Finish one task', 1, s => n(s.ev, 'done')], ['clear', 'Clean sweep', 'Clear a whole day', 1, s => s.cleared.size],
+  ['week', 'Seven', 'Reach a 7 day streak', 7, s => s.longest], ['month', 'Thirty', 'Reach a 30 day streak', 30, s => s.longest], ['hundred', 'One hundred', 'Reach a 100 day streak', 100, s => s.longest],
+  ['urge1', 'Stood up to it', 'Win panic mode once', 1, s => n(s.ev, 'urge', e => e.res === 'won')], ['urge25', 'In charge', 'Win panic mode 25 times', 25, s => n(s.ev, 'urge', e => e.res === 'won')],
+  ['lift10', 'Warmed up', 'Train 10 times', 10, s => n(s.ev, 'done', e => e.task === 'workout')], ['lift100', 'Built', 'Train 100 times', 100, s => n(s.ev, 'done', e => e.task === 'workout')],
+  ['water', 'Deep well', 'Drink 250 cups', 250, s => n(s.ev, 'water')], ['meals', 'Fed', 'Log 200 meals', 200, s => n(s.ev, 'food')],
+  ['focus', 'Locked', 'Focus for 20 hours', 20, s => Math.floor(s.ev.reduce((a, e) => a + (e.on === 'focus' ? e.mins || 0 : 0), 0) / 60)], ['mind', 'Clear head', 'Empty your head 30 times', 30, s => n(s.ev, 'note')],
+  ['pets', 'Keeper', 'Own 5 animals', 5, s => [...s.owned].filter(x => !/^(fin|sc)-/.test(x)).length], ['grown', 'Full size', 'Grow an animal all the way', 900, s => Math.max(0, ...Object.values(s.pets))],
+  ['best', 'Big day', 'Score 400 in one day', 400, s => Math.max(0, ...Object.values(s.days))],
+];
+export const trophiesOf = s => TROPHIES.map(([id, name, text, need, f]) => { const have = Math.min(need, f(s)); return { id, name, text, need, have, done: have >= need }; });
+
 export const DAY_TARGET = 200;
 export function levelOf(xp) {
   let level = 1, need = 200, left = xp;
