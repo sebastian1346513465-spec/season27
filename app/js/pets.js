@@ -1,12 +1,13 @@
-// The animals. Real animated models, lit like a studio shoot, over a pool of black liquid that mirrors them and ripples.
-import { PETS } from './art.js';
+// The wolf you fight in panic mode, on a pool of black liquid that mirrors it and ripples.
+export const WOLF = { name: 'Hell wolf', color: '#FF2D3F', kind: 'land', size: 150, mid: [7, 46, 12], low: -6, yaw: -.7, speed: .55, credit: ['Fubbi', '551f8788eb3f4b09b644ddf9b6f76db8'] };
+const PETS = { hellwolf: WOLF };
 const V = '../vendor/three.min.js';
 
 // Shows the pool, the animal and its reflection. Same small set of controls everywhere: home, shop, timers, panic mode.
 export function makePet(opts = {}) {
   const cv = document.createElement('canvas'); cv.className = 'pet'; cv.setAttribute('aria-hidden', 'true');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const want = { creature: opts.creature || 'fox', stage: 1, energy: .25, finish: 'natural', breathe: false, scale: 1, rage: false, rise: 1 };
+  const want = { creature: opts.creature || 'hellwolf', stage: 1, energy: .25, finish: 'natural', breathe: false, scale: 1, rage: false, rise: 1 };
   let api = null, frames = 0, shown = null, up = 0; // up: 0 under the liquid, 1 fully out
   const out = {
     el: cv, set(o) { Object.assign(want, o); api?.wake(); }, warm: id => { api?.load(id); }, frames: () => frames, ready: () => shown === want.creature && up > want.rise - .02,

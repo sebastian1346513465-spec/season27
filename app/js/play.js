@@ -76,9 +76,9 @@ export function openPanic({ root, liquid, mine, why = [], from, sound, onWin, on
   };
   function win() {
     over = true; sound('win'); setTimeout(() => sound('win'), 260); const b = stage.getBoundingClientRect(); splash(b.left + b.width / 2, b.top + b.height / 2, 34);
-    liquid.set({ ...mine, energy: .3, scale: 1 }); stage.classList.remove('mini'); cv.hidden = rep.hidden = true; root.firstChild.classList.add('won');
+    liquid.set({ ...mine, energy: .3 }); stage.classList.add('mini'); cv.hidden = rep.hidden = true; root.firstChild.classList.add('won');
     const bits = [hits && `${hits} hits`, lines && `${lines} lines`, reps && `${reps} reps`].filter(Boolean).join(', '), m = Math.floor(active / 60), s = Math.round(active % 60);
-    $('.pbot').innerHTML = `<h1>You beat it.</h1><p class="soft">${m}:${String(s).padStart(2, '0')}${bits ? `. ${bits}.` : ''}</p><p class="soft">Now change rooms before you sit back down.</p><button class="btn go big wide" data-done>Collect credits</button>`; liquid.trick(); $('[data-done]').focus();
+    $('.pbot').innerHTML = `<h1>You beat it.</h1><p class="soft">${m}:${String(s).padStart(2, '0')}${bits ? `. ${bits}.` : ''}</p><p class="soft">Now change rooms before you sit back down.</p><button class="btn go big wide" data-done>Collect credits</button>`; $('[data-done]').focus();
   }
   function stop() { over = true; cancelAnimationFrame(raf); clearInterval(tips); document.removeEventListener('keydown', key); root.onclick = null; root.hidden = true; root.innerHTML = ''; liquid.set({ ...mine, scale: 1 }); }
   let ti = 0; const tips = setInterval(() => { if (!over) $('.tip').textContent = tipsNow[++ti % tipsNow.length]; }, 9000);

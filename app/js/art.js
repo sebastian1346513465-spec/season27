@@ -1,33 +1,19 @@
-// Every animal: price, perk, colour (the whole app takes the colour of the one you use), and how its model sits on the pool.
-// size: how much of the model fills the view. mid, low: its centre and feet in model units. credit: author and page of the model.
+// Every fish: price, perk, and how it hangs in the water. len: body length. neck: how much of it shows, from the nose.
+// tilt: how far the nose points up. mouth: where the mouth sits between belly and back. credit: author and page of the model.
 const SK = 'https://sketchfab.com/3d-models/';
-export const PETS = {
-  fox: { name: 'Fox', price: 300, on: 'food', perk: '+10% on meals', starter: true, color: '#FF7A2E', kind: 'land', size: 200, mid: [10, 66, 2], low: -3, yaw: -.75, from: 9.6, sway: true, credit: ['Alexei Ostapenko', '4e37c303f8a241aaa2511bd9f3019273'] },
-  turtle: { name: 'Sea turtle', price: 300, on: 'water', perk: '+10% on water', starter: true, color: '#2FD3A0', kind: 'swim', size: 2.3, mid: [0, .1, .25], yaw: -.6, credit: ['DigitalLife3D', 'c90a930f8b2a4cc8bc516742a0df01d9'] },
-  owl: { name: 'Snowy owl', price: 300, on: 'focus', perk: '+10% on focus', starter: true, color: '#8FB4FF', kind: 'fly', size: 2.3, mid: [0, .14, 0], yaw: -.35, credit: ['Lilly!', '745c105544784b9a80bbec49cccd1580'] },
-  shiba: { name: 'Shiba', price: 500, on: 'move', perk: '+10% on training', color: '#FFB057', kind: 'land', size: 86, mid: [0, 43, 12], low: 0, yaw: -.5, clip: 4, credit: ['quander', '9abfce885a834399b2c3ccaed51cd474'] },
-  butterfly: { name: 'Blue butterfly', price: 600, on: 'urge', perk: '+20% on beating urges', color: '#2FA8FF', kind: 'fly', size: 2, mid: [0, .9, -.1], yaw: -.6, credit: ['Kianga', '1684014e89534311b149b165828c23dc'] },
-  hummer: { name: 'Hummingbird', price: 700, on: 'food', perk: '+20% on meals', color: '#1FD6C8', kind: 'fly', size: .47, mid: [0, .04, .19], yaw: -.6, credit: ['TadenStar', '4e6d591f6e50493aa5e31355084fc4e8'] },
-  crow: { name: 'Crow', price: 900, on: 'focus', perk: '+15% on focus', color: '#8C7BFF', kind: 'land', size: 51.48, mid: [0, -44, 14], low: -64.5, yaw: -.8, from: 5, sway: true, credit: ['Alexei Ostapenko', 'd5a9b0df4da3493688b63ce42c8a83e2'] },
-  dolphin: { name: 'Dolphin', price: 1200, on: 'water', perk: '+20% on water', color: '#5FB8FF', kind: 'swim', size: 1.75, mid: [0, 0, -.5], yaw: -.95, credit: ['DigitalLife3D', '2ec20f15b08c4c2fb16e4df5d837b893'] },
-  jelly: { name: 'Crystal jelly', fix: m => m.color?.set('#B99BFF'), price: 1400, on: 'urge', perk: '+30% on beating urges', color: '#B48CFF', kind: 'fly', height: .72, size: 9.4, mid: [-.5, -3.9, .3], credit: ['n-', '38ac0d91213d447eb3366f615298ce8f'] },
-  shark: { name: 'Hammerhead', price: 1800, on: 'move', perk: '+15% on training', color: '#6FA0C8', kind: 'swim', size: 2.5, mid: [0, -.27, -.67], yaw: -.9, credit: ['DigitalLife3D', '77d52f2b0e084fe7bcefbc86b920f080'] },
-  orca: { name: 'Orca', price: 2000, on: 'water', perk: '+25% on water', color: '#E3ECFF', kind: 'swim', size: 660, mid: [0, 40, -455], yaw: -.85, credit: ['Abner Wu', '63b680d7e58f463a9868ed7bf163094a'] },
-  whale: { name: 'Right whale', price: 2200, on: 'water', perk: '+30% on water', color: '#4F8DFF', kind: 'swim', size: 8.2, mid: [0, -.1, -.34], yaw: -.95, credit: ['DigitalLife3D', '3bddfdfafc6c43758df9b94bc9e0fe9e'] },
-  jaguar: { name: 'Jaguar', price: 2600, on: 'move', perk: '+20% on training', color: '#FFB52E', kind: 'land', size: 1.14, mid: [0, .4, .07], low: -.01, yaw: -.75, from: 3, credit: ['Ear.Rodriguez', '91c61c329d2a4668816f81f08dfcd492'] },
-  stag: { name: 'Ghost stag', price: 2800, on: 'focus', perk: '+20% on focus', color: '#7FF3FF', kind: 'land', size: 690, mid: [0, 341, 80], low: 0, yaw: -.7, still: true, credit: ['HenryBoadle', '2ce5ec0844114576a247b1de2011e0c7'] },
-  wolf: { name: 'Alpha wolf', price: 2400, on: 'focus', perk: '+20% on focus', color: '#A9B7CC', kind: 'land', size: 980, mid: [0, 460, -60], low: -8, yaw: -.8, clip: 1, dull: [0, .6], credit: ['PrinceAli', 'eabfb1220f3d4c4c88f3216bcf3d3bd0'] },
-  trex: { name: 'T-rex', price: 3200, on: 'move', perk: '+25% on training', color: '#9BD24A', kind: 'land', size: 235, mid: [0, 64, -10], low: -1, yaw: -.8, from: 11.5, credit: ['artStevenz', '512712b314404760a860389ebd0ce78a'] },
-  dragon: { name: 'Dragon', price: 4000, on: 'all', perk: '+10% on everything', color: '#FF4B2B', kind: 'fly', height: .55, size: 5, mid: [0, 2.6, -.4], yaw: -.5, credit: ['LasquetiSpice', 'eca98cf6cd084c1596cecf716e110c29'] },
-  hellwolf: { name: 'Hell wolf', price: 0, tame: 10, on: 'urge', perk: '+50% on beating urges', color: '#FF2D3F', kind: 'land', size: 150, mid: [7, 46, 12], low: -6, yaw: -.7, speed: .55, credit: ['Fubbi', '551f8788eb3f4b09b644ddf9b6f76db8'] },
+export const FISH = {
+  goldfish: { name: 'Goldfish', price: 0, on: 'food', perk: '+10% on meals', len: 3.1, neck: .34, tilt: .75, mouth: .42, credit: ['somitsu', 'df9a7c57c2b34d5a818f360e679b576a'] },
+  redfin: { name: 'Red-fin', price: 400, on: 'focus', perk: '+10% on focus', len: 3.7, neck: .30, tilt: .75, mouth: .45, credit: ['somitsu', 'd0be1a7dd54143fab579d63e4f7cd4db'] },
+  moor: { name: 'Black moor', price: 700, on: 'urge', perk: '+20% on beating urges', len: 3.1, neck: .34, tilt: .75, mouth: .42, credit: ['somitsu', 'e8f3238186914ce5bee41f5518a4b6ff'] },
+  betta: { name: 'Betta', price: 1100, on: 'water', perk: '+20% on water', len: 3.2, neck: .34, tilt: .7, mouth: .5, hide: /^Cube/, credit: ['BlueMesh', 'f4eeb7f50ad24873842bd954ad27d23b'] },
+  orca: { name: 'Orca', big: true, price: 0, on: 'move', perk: '+10% on training', len: 5.5, neck: .30, tilt: 1, mouth: .35, credit: ['Abner Wu', '63b680d7e58f463a9868ed7bf163094a'] },
+  blacktip: { name: 'Blacktip shark', big: true, price: 900, on: 'focus', perk: '+20% on focus', len: 7, neck: .25, tilt: .8, mouth: .4, face: Math.PI / 2, credit: ['DigitalLife3D', '3bdfcf9c47134d4b9dc9888963622be9'] },
+  shark: { name: 'Hammerhead', big: true, price: 1500, on: 'move', perk: '+20% on training', len: 6.5, neck: .24, tilt: .8, mouth: .3, credit: ['DigitalLife3D', '77d52f2b0e084fe7bcefbc86b920f080'] },
+  whale: { name: 'Right whale', big: true, price: 2400, on: 'all', perk: '+10% on everything', len: 6.5, neck: .28, tilt: .9, mouth: .5, credit: ['DigitalLife3D', '3bddfdfafc6c43758df9b94bc9e0fe9e'] },
 };
 export const pageOf = p => SK + p.credit[1];
-// Animals from older versions of the app become the closest new one, so nothing bought is lost.
-export const OLD = { koi: 'fox', drop: 'turtle', octopus: 'hummer', manta: 'dolphin', eagle: 'owl', serpent: 'whale', skull: 'crow', panther: 'jaguar' };
-export const FINISHES = {
-  natural: { name: 'Natural', price: 0 }, glass: { name: 'Glass', price: 300 }, obsidian: { name: 'Obsidian', price: 400 }, pearl: { name: 'Pearl', price: 600 }, mercury: { name: 'Mercury', price: 800 },
-  chrome: { name: 'Black chrome', price: 900 }, ruby: { name: 'Ruby', price: 1300 }, gold: { name: 'Gold', price: 2200 },
-};
+// Pets from older versions become a fish, so an old save still opens.
+export const oldPet = id => (/^(koi|manta|dolphin|serpent|whale)$/.test(id) ? 'orca' : 'goldfish');
 export const STAGES = [0, 250, 900];
 export const stageOf = put => (put >= STAGES[2] ? 3 : put >= STAGES[1] ? 2 : 1);
 
