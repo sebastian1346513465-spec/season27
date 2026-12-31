@@ -7,7 +7,7 @@ export function quickReply(text, s) {
   if (CRISIS.test(t)) return { kind: 'care', text: "I'm really glad you said that. This is bigger than an app, and you shouldn't be alone with it. Please tell someone you trust right now, face to face if you can. In the US you can call or text 988 any time, free, day or night. If you're in danger, call 911. Nothing you told me costs you points.", acts: [A('Call 988', 'link', 'tel:988'), A('Text 988', 'link', 'sms:988')] };
   if (/tempt|urge|horny|\bfap|\bnut\b|\bporn|jerk(ing)? off|beat(ing)? (my|it) ?(meat|off)?|masturbat|relaps|\bgoon/.test(t)) {
     if (/\b(i|just) (relapsed|slipped|gave in|did it|failed)/.test(t)) return { text: "Okay. That's not a disaster, and you lost nothing. Log what set it off so we can spot the pattern, then go do one small thing.", acts: [A('Log what set it off', 'slip'), A('Drink water', 'water')] };
-    return { text: 'Good call telling me first. Urges are normal and they peak, then fade, usually within minutes. Move your body before you argue with your head.', acts: [A('Start the 10 minute reset', 'urge')] };
+    return { text: 'Good call telling me first. Urges are normal and they peak, then fade, usually within minutes. Move your body before you argue with your head.', acts: [A('Fight it', 'urge')] };
   }
   const m = /(\d+)\s*(cups?|glass(?:es)?|bottles?)/.exec(t);
   if (/\b(drank|had|drunk)\b/.test(t) && (m || /water/.test(t))) return { text: 'Nice. Tap it in so it counts.', acts: [A('Log water', 'water')] };

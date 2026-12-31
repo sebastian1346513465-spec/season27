@@ -1,21 +1,24 @@
-// Liquid-metal creatures (WebGL), liquid gauges and line icons. Black and white only.
+// Liquid-metal creatures (WebGL), liquid gauges and line icons.
 export const CREATURES = {
   drop: { name: 'Drop', price: 0, on: 'water', perk: '+10% on water' },
   koi: { name: 'Koi', price: 300, on: 'food', perk: '+10% on meals' },
   jelly: { name: 'Jelly', price: 600, on: 'urge', perk: '+20% on beating urges' },
   manta: { name: 'Manta', price: 1000, on: 'focus', perk: '+15% on focus' },
   serpent: { name: 'Serpent', price: 1600, on: 'move', perk: '+15% on training' },
+  shark: { name: 'Shark', price: 2000, on: 'move', perk: '+20% on training' },
+  skull: { name: 'Skull', price: 2400, on: 'urge', perk: '+30% on beating urges' },
   dragon: { name: 'Dragon', price: 3000, on: 'all', perk: '+10% on everything' },
 };
 export const FINISHES = {
   mercury: { name: 'Mercury', price: 0, look: 0 }, glass: { name: 'Glass', price: 200, look: 1 }, obsidian: { name: 'Obsidian', price: 400, look: 2 },
   pearl: { name: 'Pearl', price: 600, look: 3 }, chrome: { name: 'Black chrome', price: 900, look: 4 },
+  ruby: { name: 'Ruby', price: 1300, look: 0, tint: [1, .07, .13] }, gold: { name: 'Gold', price: 2200, look: 0, tint: [1, .66, .2] },
 };
 export const STAGES = [0, 250, 900];
 export const stageOf = put => (put >= STAGES[2] ? 3 : put >= STAGES[1] ? 2 : 1);
 
 const HEAD = `precision highp float;
-uniform vec2 R,Q; uniform float T,S,E,L,B,N,P;
+uniform vec2 R,Q; uniform vec3 C; uniform float T,S,E,L,B,N,P;
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 float ell(vec3 p,vec3 r){float a=length(p/r),b=length(p/(r*r));return a*(a-1.)/max(b,.0001);}
 float cap(vec3 p,vec3 a,vec3 b,float ra,float rb){vec3 q=p-a,d=b-a;float h=clamp(dot(q,d)/dot(d,d),0.,1.);return length(q-d*h)-mix(ra,rb,h);}
@@ -68,6 +71,34 @@ const MAPS = {
     vec3 e=h-vec3(.16,.09,0.);e.z=abs(e.z)-.095;q=min(q,length(e)-.034);
     float g=.02*sin(T*9.);q=smin(q,cap(h,vec3(.36,-.03,0.),vec3(.52,-.05+g,0.),.012,.007),.02);
     return smin(d,q*.8,.10);}`,
+  shark: `float body(vec3 p){float t=T*(1.3+E);p.xy*=rot(.16+.05*sin(t*.6));p.xz*=rot(.55+.12*sin(t*.35));p.x-=.10;
+    float k=smoothstep(.45,-1.1,p.x);p.z+=sin(p.x*2.2+t*2.2)*.17*k;
+    float d=ell(p-vec3(.10,0.,0.),vec3(.86,.245,.215));d=smin(d,cap(p,vec3(-.35,.01,0.),vec3(-.92,.03,0.),.125,.035),.16);
+    d=smin(d,ell(p-vec3(.76,.035,0.),vec3(.26,.095,.13)),.10);
+    vec3 f=p-vec3(-.06,.20,0.);f.x+=f.y*.62;d=smin(d,max(ell(f,vec3(.21,.42,.026)),-f.y-.06),.05);
+    vec3 b=p-vec3(-.66,.07,0.);b.x+=b.y*.6;d=smin(d,ell(b,vec3(.07,.12,.016)),.04);
+    vec3 u=p-vec3(-.94,.03,0.);float up=step(0.,u.y);u.x+=abs(u.y)*mix(.42,.62,up);d=smin(d,ell(u-vec3(0.,.10,0.),vec3(.105,.40,.022)),.05);
+    vec3 g=p-vec3(.24,-.10,0.);g.z=abs(g.z)-.13;g.yz*=rot(-.62+.07*sin(t));g.x+=g.z*.75;d=smin(d,ell(g-vec3(0.,0.,.25),vec3(.12,.024,.34)),.05);
+    vec3 m=p-vec3(.70,-.115,0.);m.y+=m.x*.25;d=max(d,-(length(m*vec3(.62,2.6,.8))-.115)*.38);
+    for(int i=0;i<4;i++){float a=float(i);vec3 q=p-vec3(.33-a*.055,.0,0.);q.z=abs(q.z)-.212;q.x+=q.y*.2;d=max(d,-(ell(q,vec3(.011,.085,.05))));}
+    vec3 e=p-vec3(.72,.075,0.);e.z=abs(e.z)-.118;d=min(d,length(e)-.027);
+    return d*.60;}`,
+  skull: `float body(vec3 p){float t=T*.7;p.xz*=rot(.34*sin(t*.55));p.yz*=rot(-.06+.07*sin(t*.8));p.y-=.04+.02*sin(t*1.3);
+    float jaw=.055+.05*E*(.5+.5*sin(T*3.2));vec3 a=vec3(abs(p.x),p.yz);
+    float d=ell(p-vec3(0.,.24,-.07),vec3(.60,.54,.64));
+    d=smin(d,ell(a-vec3(.27,-.08,.36),vec3(.20,.15,.17)),.12);
+    d=smin(d,ell(p-vec3(0.,-.17,.32),vec3(.27,.20,.23)),.10);
+    d=smin(d,cap(a,vec3(.08,.17,.55),vec3(.36,.19,.40),.055,.05),.07);
+    vec3 e=a-vec3(.225,.055,.52);e.xy*=rot(-.22);d=-smin(-d,ell(e,vec3(.155,.128,.24)),.045);
+    vec3 n=p-vec3(0.,-.10,.56);n.x=abs(n.x)-.028;n.xy*=rot(.34);d=-smin(-d,ell(n,vec3(.042,.088,.14)),.025);
+    vec3 h=a-vec3(.62,.12,.12);d=-smin(-d,ell(h,vec3(.10,.17,.20)),.10);
+    float w=.062,id=clamp(floor(p.x/w)+.5,-3.5,3.5)*w;float z=.50-id*id*1.5;
+    d=smin(d,ell(p-vec3(id,-.335,z),vec3(.031,.062,.042)),.018);
+    float y=-.44-jaw;float m=ell(p-vec3(0.,y-.13,.27),vec3(.245,.105,.245));m=smin(m,cap(a,vec3(.20,y-.12,.26),vec3(.37,-.17,.02),.075,.055),.08);
+    m=smin(m,ell(p-vec3(id,y-.015,z-.02),vec3(.029,.058,.040)),.018);m=max(m,-ell(p-vec3(0.,y+.02,.10),vec3(.17,.13,.30)));
+    d=min(d,m);
+    for(int i=0;i<3;i++){float q=float(i);if(E<.45)break;float u=fract(T*.30+q*.37);d=smin(d,length(p-vec3(.34*sin(q*2.6+1.),-.50-u*.75,.22))-.062*(1.-u),.10);}
+    return d*.70;}`,
   dragon: `float body(vec3 p){float t=T*(1.+E*.7);p/=.90;p.y+=.20;p.xy*=rot(.20);p.xz*=rot(.42+.12*sin(t*.3));p.y+=.06*sin(t*1.6);
     float x=clamp(p.x,-1.22,.52);float m=.05+.20*smoothstep(-.1,-1.,x);
     float cy=.05*sin(x*3.+t)+m*sin(x*4.6+t*1.5)+.42*smoothstep(.12,.58,x),cz=m*cos(x*4.2+t*1.5);
@@ -122,32 +153,33 @@ vec4 shade(vec2 u,float px){
   c*=mix(.30,1.,ao);
   if(N>.5&&!(L>2.5&&L<3.5))c*=mix(.30,1.,smoothstep(.10,.52,length(u*vec2(.72,1.2))));
   return vec4(vec3(tone(pow(max(c,0.),1.22)*1.55))*a,a);}
-void main(){float m=min(R.x,R.y),px=2./m;vec2 u=(gl_FragCoord.xy*2.-R)/m;gl_FragColor=shade(u,px);}`;
+void main(){float m=min(R.x,R.y),px=2./m;vec2 u=(gl_FragCoord.xy*2.-R)/m;vec4 o=shade(u,px);float k=o.a>.001?o.r/o.a:0.;o.rgb*=mix(C,vec3(1.),pow(k,5.)*.75);gl_FragColor=o;}`;
 
 export function makeLiquid(opts = {}) {
   const cv = document.createElement('canvas'); cv.className = 'liquid'; cv.setAttribute('aria-hidden', 'true');
   const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: !!opts.keep });
-  const want = { creature: opts.creature || 'drop', stage: 1, energy: .25, look: 0, breathe: false, number: true }, cur = { stage: 1, energy: .25 };
+  const want = { creature: opts.creature || 'drop', stage: 1, energy: .25, look: 0, breathe: false, number: true, tint: [1, 1, 1], scale: 1 }, cur = { stage: 1, energy: .25, scale: 1, tint: [1, 1, 1] };
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  if (!gl) { cv.classList.add('flat'); return { el: cv, set() {}, poke() {}, frames: () => 0 }; }
-  let progs = {}, buf, dead = false;
+  if (!gl) { cv.classList.add('flat'); return { el: cv, set() {}, poke() {}, warm: () => true, frames: () => 0, ready: () => true }; }
+  let progs = {}, buf, dead = false; const par = gl.getExtension('KHR_parallel_shader_compile');
+  // Shaders build in the background. Until one is ready the old creature stays on screen.
   const program = name => {
-    if (progs[name] !== undefined) return progs[name];
-    const pr = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, HEAD + MAPS[name] + TAIL]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error('Liquid shader', name, gl.getShaderInfoLog(s)); gl.attachShader(pr, s); }
-    gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return (progs[name] = null);
-    return (progs[name] = { pr, U: Object.fromEntries(['R', 'Q', 'T', 'S', 'E', 'L', 'B', 'N', 'P'].map(k => [k, gl.getUniformLocation(pr, k)])) });
+    let g = progs[name];
+    if (!g) { const pr = gl.createProgram(); g = progs[name] = { pr }; for (const [type, src] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, HEAD + MAPS[name] + TAIL]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(pr, s); } gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr); }
+    if (g.U || g.bad) return g;
+    if (par && !gl.getProgramParameter(g.pr, par.COMPLETION_STATUS_KHR)) return null;
+    if (!gl.getProgramParameter(g.pr, gl.LINK_STATUS)) { console.error('Liquid shader', name, gl.getProgramInfoLog(g.pr), ...gl.getAttachedShaders(g.pr).map(x => gl.getShaderInfoLog(x))); g.bad = true; } else g.U = Object.fromEntries(['R', 'Q', 'C', 'T', 'S', 'E', 'L', 'B', 'N', 'P'].map(k => [k, gl.getUniformLocation(g.pr, k)]));
+    return g;
   };
   const init = () => { progs = {}; dead = false; buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); };
   init();
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; }); cv.addEventListener('webglcontextrestored', init);
-  let last = 0, clock = opts.clock ?? 20, once = 0, poke = 0, at = [0, 0], shown = opts.creature || 'drop', swap = 1, q = opts.quality || 1, slow = 0, count = 0;
+  let last = 0, clock = opts.clock ?? 20, once = 0, poke = 0, at = [0, 0], shown = opts.creature || 'drop', swap = opts.keep ? 1 : .05, q = opts.quality || 1, slow = 0, count = 0;
   const frame = now => {
     requestAnimationFrame(frame);
     const gap = now - last;
     if (dead || document.hidden || !cv.isConnected || gap < 15 || (still.matches && once > 12)) return;
-    const dt = Math.min(.05, gap / 1000), w = cv.clientWidth, h = cv.clientHeight; last = now; once++; count++;
+    const dt = Math.min(.05, gap / 1000), w = cv.clientWidth, h = cv.clientHeight; last = now; once++;
     if (!w || !h) return;
     // Drop resolution on slow devices, creep back up on fast ones.
     if (!opts.quality && gap < 400) { slow += ((gap > 30 ? 1 : 0) - slow) * .05; if (slow > .6 && q > .45) { q *= .82; slow = .3; } }
@@ -157,14 +189,17 @@ export function makeLiquid(opts = {}) {
     if (!still.matches) clock += dt * (.7 + cur.energy * .6);
     poke *= Math.exp(-dt * 2.2);
     // Changing creature melts the old one down and pours the new one out.
-    if (want.creature !== shown) { swap -= dt * 4; if (swap <= .05 || still.matches) { shown = want.creature; poke = .8; } } else swap = Math.min(1, swap + dt * 2.6);
-    const g = program(shown) || program('drop'); if (!g) { cv.classList.add('flat'); dead = true; return; }
+    const nextUp = want.creature === shown ? null : program(want.creature);
+    if (nextUp) { swap -= dt * 4; if (swap <= .05 || still.matches) { shown = nextUp.bad ? 'drop' : want.creature; if (nextUp.bad) want.creature = 'drop'; poke = .8; } }
+    const g = program(shown); if (!g) { once = 0; return; } if (g.bad) { if (shown !== 'drop') { shown = want.creature = 'drop'; return; } cv.classList.add('flat'); dead = true; return; }
+    if (want.creature === shown || !nextUp) swap = still.matches ? 1 : Math.min(1, swap + dt * 2.6);
+    count++; cur.scale += (want.scale - cur.scale) * ease; cur.tint = cur.tint.map((x, i) => x + (want.tint[i] - x) * Math.min(1, ease * 1.6));
     const pop = swap >= 1 ? 1 : swap * swap * (3 - 2 * swap), br = want.breathe && !still.matches ? .78 + .34 * (.5 - .5 * Math.cos((Date.now() % 10000) / 10000 * Math.PI * 2)) : 1, size = [.86, .95, 1.04][Math.round(cur.stage) - 1] || .86;
-    gl.useProgram(g.pr); gl.uniform2f(g.U.R, W, H); gl.uniform2f(g.U.Q, at[0], at[1]); gl.uniform1f(g.U.T, clock); gl.uniform1f(g.U.S, cur.stage); gl.uniform1f(g.U.E, cur.energy); gl.uniform1f(g.U.L, want.look); gl.uniform1f(g.U.B, Math.max(.06, size * pop * br)); gl.uniform1f(g.U.N, want.number ? 1 : 0); gl.uniform1f(g.U.P, poke < .004 ? 0 : poke);
+    gl.useProgram(g.pr); gl.uniform3f(g.U.C, ...(still.matches || opts.keep ? want.tint : cur.tint)); gl.uniform2f(g.U.R, W, H); gl.uniform2f(g.U.Q, at[0], at[1]); gl.uniform1f(g.U.T, clock); gl.uniform1f(g.U.S, cur.stage); gl.uniform1f(g.U.E, cur.energy); gl.uniform1f(g.U.L, want.look); gl.uniform1f(g.U.B, Math.max(.06, size * pop * br * (still.matches ? want.scale : cur.scale))); gl.uniform1f(g.U.N, want.number ? 1 : 0); gl.uniform1f(g.U.P, poke < .004 ? 0 : poke);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   requestAnimationFrame(frame);
-  return { el: cv, set(o) { Object.assign(want, o); once = 0; }, frames: () => count, quality: () => q,
+  return { el: cv, set(o) { Object.assign(want, o); once = 0; }, warm: name => !dead && !!program(name), frames: () => count, ready: () => count > 0 && shown === want.creature, quality: () => q,
     poke(x, y, power = 1) { if (x != null) { const b = cv.getBoundingClientRect(), m = Math.min(b.width, b.height) / 2; at = [(x - b.left - b.width / 2) / m * 1.05, -(y - b.top - b.height / 2) / m * 1.05]; } else at = [0, 0]; poke = Math.min(1.3, poke + power); once = 0; } };
 }
 
@@ -179,7 +214,8 @@ export const tube = (v, left, right = '') => `<div class="tube" style="--v:${pct
 export const tank = (v, big, small) => `<i class="fill" style="--v:${pct(v).toFixed(3)}"><b></b><b></b></i><span class="tl"><strong>${big}</strong>${small}</span>`;
 const I = {
   today: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', coach: '<path d="M4 5.5h16v11h-9l-4 3.5v-3.5H4z"/>', body: '<path d="M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12"/>',
-  shop: '<path d="M12 3.5c3.5 4.2 5.8 7 5.8 10.2a5.8 5.8 0 0 1-11.6 0c0-3.2 2.3-6 5.8-10.2z"/>', rank: '<path d="M4 20v-7h5v7M9.500 20V5h5v15M15 20v-10h5v10M3 20h18"/>',
-  gear: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', lock: '<rect x="5.5" y="11" width="13" height="9" rx="2.500"/><path d="M8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  shop: '<path d="M12 3.5c3.5 4.2 5.8 7 5.8 10.2a5.8 5.8 0 0 1-11.6 0c0-3.2 2.3-6 5.8-10.2z"/>', rank: '<path d="M4 20v-7h5v7M9.5 20V5h5v15M15 20v-10h5v10M3 20h18"/>',
+  panic: '<path d="M13.5 3L6 13.5h5.5L10.5 21 18 10.5h-5.5z"/>', shield: '<path d="M12 3.5l7 2.7v5.3c0 4.3-2.9 7.4-7 9-4.1-1.6-7-4.7-7-9V6.2z"/>',
+  gear: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', lock: '<rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>', plus: '<path d="M12 5v14M5 12h14"/>',
 };
 export const icon = (n, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;

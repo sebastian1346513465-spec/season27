@@ -18,12 +18,6 @@ export const RECORDS = { pushups: ['Push-ups in a row', 'reps'], plank: ['Longes
 // name, calories, protein grams. Rounded everyday portions.
 export const FOODS = [['Eggs (2)', 140, 12], ['Eggs, toast and cheese', 420, 24], ['Oatmeal with milk', 300, 13], ['Cereal with milk', 280, 9], ['Peanut butter sandwich', 400, 15], ['Banana', 105, 1], ['Glass of whole milk', 150, 8], ['Yogurt', 150, 12], ['Chicken and rice', 600, 42], ['Burger', 550, 28], ['Pizza (2 slices)', 570, 24], ['Pasta with meat sauce', 650, 30], ['Rice and beans', 420, 15], ['Tuna sandwich', 430, 28], ['Steak and potatoes', 700, 45], ['Burrito', 700, 30], ['Noodles', 400, 10], ['Nuts (handful)', 180, 6], ['Protein bar', 220, 20], ['Milk, banana, peanut butter and oats shake', 650, 26]];
 
-export const URGE_PLACES = {
-  pc: ['On my PC', ['Stand up and push your chair in', 'Leave the room and leave the door open', 'Drink a full glass of cold water', 'Do 10 push-ups or 20 squats']],
-  bed: ['In bed', ['Get up and turn the light on', 'Put your phone in another room', 'Splash cold water on your face', 'Sit in a different room until the timer ends']],
-  phone: ['On my phone', ['Close the app and put the phone face down', 'Walk to where other people are', 'Drink a full glass of cold water', 'Do 20 squats']],
-  shower: ['Bathroom', ['Finish up and get dressed', 'Leave the bathroom', 'Walk outside or to another room', 'Eat something or drink water']],
-};
 export const TRIGGERS = ['Bored', 'Stressed', 'Lonely', 'Saw something', 'Tired', 'Up late'];
 
 const search = q => `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(q)}`;

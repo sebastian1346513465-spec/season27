@@ -126,6 +126,19 @@ export function comboOf(tasks, ev, key, now) {
   return n;
 }
 
+// Three small goals a day: one for the body, one for work, one for the head. Same date, same three, on every device.
+const QUESTS = [
+  [['water', 'Drink 6 cups', 6, 'water'], ['meals', 'Eat 4 times', 4, 'food'], ['move', 'Move 20 minutes', 20, 'walk']],
+  [['focus', 'Focus 25 minutes', 25, 'focus'], ['score', 'Score 120 points', 120, ''], ['clean', 'Clean 10 minutes', 10, 'clean']],
+  [['breathe', 'Breathe 2 minutes', 1, 'breathe'], ['ontime', '8 tasks on time', 8, ''], ['mind', 'Empty your head', 1, 'journal']],
+];
+export const QUEST_PRIZE = 60;
+export function questsFor(key, ev) {
+  const n = seasonDay(key) + 3e3, day = ev.filter(e => e.d === key), mins = on => day.reduce((a, e) => a + (e.on === on ? e.mins || 0 : 0), 0), count = k => day.filter(e => e.k === k).length;
+  const at = { water: () => count('water'), meals: () => count('food'), move: () => mins('move'), focus: () => mins('focus'), clean: () => mins('clean'), score: () => day.reduce((a, e) => a + (e.xp || 0), 0), breathe: () => count('breathe'), ontime: () => day.filter(e => e.k === 'done' && !e.late).length, mind: () => count('note') };
+  return QUESTS.map((g, i) => { const [id, title, need, act] = g[(n + Math.floor(n / 3) * i) % 3], have = Math.min(need, at[id]()); return { id, title, need, act, have, done: have >= need }; });
+}
+
 export const DAY_TARGET = 200;
 export function levelOf(xp) {
   let level = 1, need = 200, left = xp;
@@ -135,7 +148,7 @@ export function levelOf(xp) {
 
 export function summarize(events, now = Date.now()) {
   const ev = live(events), today = dayKey(now), week = weekKey(today);
-  const days = {}, weeks = {}, pets = {}, owned = new Set(), records = {}, cleared = new Set(), bosses = new Set();
+  const days = {}, weeks = {}, pets = {}, owned = new Set(), records = {}, cleared = new Set(), bosses = new Set(), shields = [];
   let coins = 0, xp = 0;
   for (const e of ev) {
     coins += (e.coins || 0) - (e.cost || 0);
@@ -144,6 +157,7 @@ export function summarize(events, now = Date.now()) {
       days[e.d] = (days[e.d] || 0) + e.xp;
       const wk = weekKey(e.d); weeks[wk] = (weeks[wk] || 0) + e.xp;
     }
+    if (e.k === 'shield') shields.push(e.d);
     if (e.k === 'buy') owned.add(e.item);
     if (e.k === 'treat') pets[e.pet] = (pets[e.pet] || 0) + e.cost;
     if (e.k === 'record' && e.n > (records[e.ex]?.n || 0)) records[e.ex] = { n: e.n, d: e.d };
@@ -152,29 +166,30 @@ export function summarize(events, now = Date.now()) {
   }
   const past = Object.entries(days).filter(([d]) => d !== today).sort((a, b) => b[1] - a[1]);
   const best = past[0] ? { d: past[0][0], xp: past[0][1] } : null;
-  const s = streaks(cleared, today);
+  const s = streaks(cleared, today, shields);
   return {
     ev, coins: Math.max(0, Math.floor(coins)), xp, days, weeks, pets, owned, records, cleared, bosses,
-    today: days[today] || 0, best, streak: s.current, longest: s.longest, ...levelOf(xp),
+    today: days[today] || 0, best, streak: s.current, longest: s.longest, shields: s.shields, double: ev.reduce((n, e) => (e.k === 'double' && e.until > now && e.t <= now + 60e3 ? Math.max(n, e.until) : n), 0), ...levelOf(xp),
     bestWeek: Math.max(0, ...Object.values(weeks)), week, weekXp: weeks[week] || 0,
     lastWeekXp: weeks[addDays(week, -7)] || 0,
   };
 }
 
-// One missed day in any 7 is forgiven. Two misses that close together end the streak.
-export function streaks(cleared, today) {
-  const keys = [...cleared].sort();
-  if (!keys.length) return { current: 0, longest: 0 };
+// One missed day in any 7 is forgiven. After that a streak shield, bought before the miss, takes the hit.
+export function streaks(cleared, today, shields = []) {
+  const keys = [...cleared].sort(), bag = [...shields].sort();
+  if (!keys.length) return { current: 0, longest: 0, shields: bag.length };
   let run = 0, longest = 0, lastMiss = null;
   for (let k = keys[0]; k <= today; k = addDays(k, 1)) {
     if (cleared.has(k)) run++;
-    else if (k !== today) {
-      if (run && (lastMiss === null || addDays(lastMiss, 7) <= k)) lastMiss = k;
+    else if (k !== today && run) {
+      if (lastMiss === null || addDays(lastMiss, 7) <= k) lastMiss = k;
+      else if (bag[0] <= k) bag.shift();
       else { run = 0; lastMiss = null; }
     }
     longest = Math.max(longest, run);
   }
-  return { current: run, longest };
+  return { current: run, longest, shields: bag.length };
 }
 
 export function ghostScore(ev, best, now) {
@@ -183,9 +198,9 @@ export function ghostScore(ev, best, now) {
   return ev.reduce((n, e) => n + (e.d === best.d && e.xp && minuteOf(e.t) <= m ? e.xp : 0), 0);
 }
 
-export function reward(xp, { late = false, streak = 0, perk = 0 } = {}) {
+export function reward(xp, { late = false, streak = 0, perk = 0, double = false } = {}) {
   const base = Math.round(late ? xp / 2 : xp);
-  return { xp: base, coins: Math.round(base * (1 + Math.min(streak, 10) * 0.05 + perk)) };
+  return { xp: base, coins: Math.round(base * (1 + Math.min(streak, 10) * 0.05 + perk) * (double ? 2 : 1)) };
 }
 export function timerXp(task, mins) {
   if (task.move) return Math.round(mins * 2);

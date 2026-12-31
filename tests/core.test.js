@@ -24,3 +24,9 @@ test('combo counts on-time tasks and breaks on late or missed',()=>{const k='202
  assert.equal(c.comboOf(ts,[d('up'),d('bed'),d('water')],k,at(k,6,45)),3);
  assert.equal(c.comboOf(ts,[d('up'),d('bed',true),d('water')],k,at(k,6,45)),1);
  assert.equal(c.comboOf(ts,[d('up'),d('bed')],k,at(k,20)),0)});
+test('daily three: same for a date, one from each group, count real work only',()=>{const k='2027-01-04';const a=c.questsFor(k,[]),b=c.questsFor(k,[]);assert.deepEqual(a,b);assert.equal(a.length,3);assert.ok(a.every(q=>!q.done&&q.have===0));
+ const seen=new Set();for(let i=0;i<9;i++)seen.add(c.questsFor(c.addDays(k,i),[]).map(q=>q.id).join());assert.equal(seen.size,9);
+ const ev=[{k:'bonus',d:k,on:'move',mins:20},...Array.from({length:6},()=>({k:'water',d:k}))];for(let i=0;i<9;i++){const d=c.addDays(k,i);for(const q of c.questsFor(d,ev.map(e=>({...e,d})))){if(q.id==='move'||q.id==='water')assert.ok(q.done);if(q.id==='focus')assert.ok(!q.done)}}});
+test('a shield saves a streak once, only if bought before the miss',()=>{const d=i=>c.addDays('2027-01-04',i),set=new Set([0,1,3,5].map(d));
+ assert.deepEqual(c.streaks(set,d(5),[d(1)]),{current:4,longest:4,shields:0});assert.equal(c.streaks(set,d(5),[d(5)]).current,1);assert.equal(c.streaks(set,d(5),[d(5)]).shields,1)});
+test('double hour doubles credits, never points, and runs out',()=>{assert.deepEqual(c.reward(20,{double:true}),{xp:20,coins:40});const k='2027-01-04',t=at(k,12),e=[{id:'z',t,d:k,k:'double',cost:75,until:t+3600e3}];assert.ok(c.summarize(e,t+1000).double);assert.equal(c.summarize(e,t+3601e3).double,0)});

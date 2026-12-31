@@ -1,6 +1,8 @@
 import * as C from './core.js';
 import { CREATURES, FINISHES, STAGES, stageOf, makeLiquid, ring, tube, tank, icon } from './art.js';
-import { WORKOUTS, RECORDS, FOODS, URGE_PLACES, TRIGGERS, GUIDES, FACE_ZONES, LEVELS } from './content.js';
+import { kick } from './goo.js';
+import { openPanic, makeScene, SCENES } from './play.js';
+import { WORKOUTS, RECORDS, FOODS, TRIGGERS, GUIDES, FACE_ZONES, LEVELS } from './content.js';
 import { quickReply, fallback, AI_ACTS } from './coach.js';
 import { startSync, newCode, cleanCode } from './sync.js';
 
@@ -15,7 +17,7 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 const KEY = 's27';
 let st = { events: [], settings: null, timer: null, chat: [], hashes: [], link: null, seen: 0 };
 try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* unreadable save: start clean, PC backup restores it */ }
-let sum, view = 'today', pc = { on: false, ai: false, usage: null }, sync = null, linkState = 'off', thinking = false, clockBad = false, fullDay = false, shopTab = 'creatures', sel = null, board = null, shownScore = 0;
+let sum, view = 'today', pc = { on: false, ai: false, usage: null }, sync = null, linkState = 'off', thinking = false, clockBad = false, fullDay = false, shopTab = 'creatures', sel = null, board = null, shownScore = 0, fighting = false;
 const recount = () => { sum = C.summarize(st.events); };
 recount();
 
@@ -57,15 +59,18 @@ const dayEvents = k => sum.ev.filter(e => e.d === today() && e.k === k);
 const weight = () => sum.ev.filter(e => e.k === 'weight').at(-1)?.lb || st.settings.profile.weight;
 const goals = () => C.targets(st.settings.profile, weight(), tasks().some(t => t.id === 'workout'));
 const creature = () => (CREATURES[st.settings?.creature] ? st.settings.creature : 'drop');
-const finish = () => (FINISHES[st.settings?.finish] ? st.settings.finish : 'mercury');
-const owns = (kind, id) => (kind === 'c' ? !CREATURES[id].price || sum.owned.has(id) : !FINISHES[id].price || sum.owned.has('fin-' + id));
-const perk = on => { const p = CREATURES[creature()]; return p.on === on ? (on === 'urge' ? .2 : on === 'focus' || on === 'move' ? .15 : .1) : p.on === 'all' ? .1 : 0; };
+// c creatures, f metals, s scenes: same shop rules for all three.
+const KIND = { c: { all: CREATURES, pre: '', key: 'creature', def: 'drop' }, f: { all: FINISHES, pre: 'fin-', key: 'finish', def: 'mercury' }, s: { all: SCENES, pre: 'sc-', key: 'scene', def: 'dust' } };
+const inUse = k => (KIND[k].all[st.settings?.[KIND[k].key]] ? st.settings[KIND[k].key] : KIND[k].def);
+const finish = () => inUse('f');
+const owns = (k, id) => !KIND[k].all[id].price || sum.owned.has(KIND[k].pre + id);
+const perk = on => { const p = CREATURES[creature()]; return p.on === on ? +/\d+/.exec(p.perk)[0] / 100 : p.on === 'all' ? .1 : 0; };
 const combo = () => C.comboOf(tasks(), sum.ev, today(), Date.now());
 const REWARDS = [{ id: 'r1', name: '1 hour of gaming', cost: 120 }, { id: 'r2', name: 'Movie night', cost: 180 }, { id: 'r3', name: 'Order food you love', cost: 300 }, { id: 'r4', name: 'Buy something small', cost: 600 }];
 const rewards = () => st.settings.rewards || REWARDS;
 
 /* ---------- earning ---------- */
-function earn(xp, on, late) { return C.reward(xp, { late, streak: sum.streak, perk: perk(on) + (late ? 0 : Math.min(combo(), 10) * .05) }); }
+function earn(xp, on, late) { return C.reward(xp, { late, streak: sum.streak, perk: perk(on) + (late ? 0 : Math.min(combo(), 10) * .05), double: sum.double > Date.now() }); }
 let lastTap = null;
 function celebrate(r, text) {
   toast(r.coins ? `${text} +${r.coins}` : text); navigator.vibrate?.(40); if (r.coins) burst();
@@ -83,17 +88,23 @@ function burst() {
 function plop(rate = 1) {
   try { audio ||= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime; o.frequency.setValueAtTime(230 * rate, t); o.frequency.exponentialRampToValueAtTime(720 * rate, t + .09); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.13, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + .15); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .16); } catch { /* sound is optional */ }
 }
-function claim(task, xp = task.xp, half = false) {
+const typeOf = id => (/walk|workout/.test(id) ? 'move' : /focus/.test(id) ? 'focus' : /clean/.test(id) ? 'clean' : '');
+function zap(kind, n = 0) {
+  if (kind === 'win') return chime(); if (kind === 'tick') return plop(1.7);
+  try { audio ||= new AudioContext(); const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(190 + n * 26, t); o.frequency.exponentialRampToValueAtTime(48, t + .13); g.gain.setValueAtTime(.32, t); g.gain.exponentialRampToValueAtTime(.001, t + .17); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .18); } catch { /* sound is optional */ }
+}
+function claim(task, xp = task.xp, half = false, mins = 0) {
   if (clockBad) return toast('Your device clock moved backward. Set it to automatic to keep scoring.');
   const late = C.statusOf(task, today(), Date.now(), false) === 'late', chain = combo();
   const on = task.move ? 'move' : task.kind === 'food' ? 'food' : task.kind === 'water' ? 'water' : task.id === 'focus' ? 'focus' : '';
   const r = earn(xp, on, late || half);
-  if (!add({ id: `done-${today()}-${task.id}`, k: 'done', task: task.id, title: task.title, ...(late || half ? { late: true } : {}), ...r })) return toast('Already scored today.');
+  if (!add({ id: `done-${today()}-${task.id}`, k: 'done', task: task.id, title: task.title, ...(mins ? { on: typeOf(task.id), mins } : {}), ...(late || half ? { late: true } : {}), ...r })) return toast('Already scored today.');
   checks(); celebrate(r, chain >= 2 && !late ? `Combo ${chain + 1}!` : 'Done!'); render();
 }
 function checks() {
   const list = tasks();
   if (C.isCleared(list, isDone) && !sum.cleared.has(today()) && add({ id: `clear-${today()}`, k: 'clear', coins: 40 })) setTimeout(() => toast(`Day cleared. Streak: ${sum.streak}. +40 credits`), 2600);
+  if (C.questsFor(today(), sum.ev).every(q => q.done) && add({ id: `quest-${today()}`, k: 'quest', coins: C.QUEST_PRIZE })) setTimeout(() => { toast(`Daily three done. +${C.QUEST_PRIZE} credits`); chime(); }, 1500);
   const b = C.bossFor(sum.week, sum.lastWeekXp);
   if (sum.weekXp >= b.hp && !sum.bosses.has(sum.week) && add({ id: `boss-${sum.week}`, k: 'boss', week: sum.week, coins: b.prize })) setTimeout(() => toast(`Weekly target hit. +${b.prize} credits`), 5200);
 }
@@ -118,18 +129,19 @@ function chime() {
 }
 
 /* ---------- world ---------- */
-const liquid = makeLiquid({ creature: creature() });
+const liquid = makeLiquid({ creature: creature() }), scene = makeScene(); $('#world').prepend(scene.el);
 function renderWorld() {
+  if (fighting) return;
   const s = st.settings, goal = Math.max(C.DAY_TARGET, sum.best?.xp || 0), g = C.ghostScore(sum.ev, sum.best, Date.now());
-  const trying = s && view === 'shop' && sel, c = trying && sel.kind === 'c' ? sel.id : creature(), f = trying && sel.kind === 'f' ? sel.id : finish();
+  const trying = s && view === 'shop' && sel, c = trying && sel.kind === 'c' ? sel.id : creature(), f = trying && sel.kind === 'f' ? sel.id : finish(); scene.set(trying && sel.kind === 's' ? sel.id : inUse('s'));
   let stage = $('#scene .stage');
   if (!stage) { $('#scene').innerHTML = '<div class="stage"><div class="ringwrap"></div></div>'; stage = $('#scene .stage'); }
   if (!st.timer && liquid.el.parentElement !== stage) stage.prepend(liquid.el);
   const v = s ? sum.today / goal : 0, plain = !s || view === 'shop';
-  if (!st.timer) liquid.set({ creature: c, stage: trying && !owns('c', c) ? 3 : stageOf(sum.pets[c] || 0), look: FINISHES[f].look, energy: .2 + Math.min(1, v) * .5, breathe: false, number: !plain });
+  if (!st.timer) liquid.set({ creature: c, stage: trying && !owns('c', c) ? 3 : stageOf(sum.pets[c] || 0), look: FINISHES[f].look, tint: FINISHES[f].tint || [1, 1, 1], energy: .2 + Math.min(1, v) * .5, breathe: false, number: !plain });
   $('#app').dataset.view = s ? view : 'setup'; document.body.dataset.finish = f;
   stage.querySelector('.ringwrap').innerHTML = plain ? '' : ring(v, sum.best ? g / goal : null);
-  $('#hud').innerHTML = s ? `<div class="hudrow"><div class="chip"><span>${sum.coins}</span>credits</div><button class="iconbtn" data-a="settings" aria-label="Settings">${icon('gear')}</button></div>${plain ? '' : `<div class="score"><b data-n="${sum.today}" aria-label="${sum.today} points today">${shownScore}</b></div>`}` : '';
+  $('#hud').innerHTML = s ? `<div class="hudrow"><div class="chip"><span>${sum.coins}</span>${sum.double > Date.now() ? `credits x2, ${Math.ceil((sum.double - Date.now()) / 60e3)} min` : 'credits'}</div><div class="row">${view === 'today' ? '' : `<button class="iconbtn panicbtn" data-a="urge" aria-label="Panic. I am tempted">${icon('panic')}</button>`}<button class="iconbtn" data-a="settings" aria-label="Settings">${icon('gear')}</button></div></div>${plain ? '' : `<div class="score"><b data-n="${sum.today}" aria-label="${sum.today} points today">${shownScore}</b></div>`}` : '';
   countUp();
 }
 let counting = 0;
@@ -150,13 +162,15 @@ function scoreLine() {
 const V = {};
 V.today = () => {
   const now = Date.now(), list = tasks(), n = next(), sd = C.seasonDay(today()), g = goals(), cups = dayEvents('water').length, doneN = list.filter(isDone).length, kcal = dayEvents('food').reduce((a, e) => a + e.kcal, 0);
-  const startable = n && C.canStart(n, today(), now), late = n && C.statusOf(n, today(), now, false) === 'late', cb = combo(), goal = Object.entries(CREATURES).find(([k]) => !owns('c', k));
+  const startable = n && C.canStart(n, today(), now), late = n && C.statusOf(n, today(), now, false) === 'late', cb = combo(), goal = Object.entries(CREATURES).sort((x, z) => x[1].price - z[1].price).find(([k]) => !owns('c', k)), three = C.questsFor(today(), sum.ev), got = three.filter(q => q.done).length;
   const u = pc.usage, nudge = u && u.streak >= 75 ? `${Math.round(u.streak)} minutes straight at the PC. Get up.` : u && u.media >= 180 ? `${Math.round(u.media / 6) / 10} hours of sound today. Go quiet.` : '';
   const state = t => (isDone(t) ? 'done' : n && t.id === n.id ? 'next' : C.statusOf(t, today(), now, false));
   return `<div class="stack lg">
   <section class="now"><div><h1>${n ? esc(n.title) : 'Day done'}</h1><p>${n ? (startable ? (late ? 'Late. Half credits.' : scoreLine()) : `At ${C.clock(n.at)}. ${scoreLine()}`) : scoreLine()}</p></div>
-    <div class="nowrow">${startable ? `<button class="btn go big" data-a="task" data-v="${n.id}">${n.kind === 'timer' ? 'Start' : 'Do it'}</button>` : ''}<button class="btn big" data-a="urge">I'm tempted</button></div></section>
+    <div class="stack">${startable ? `<button class="btn go big wide" data-a="task" data-v="${n.id}">${n.kind === 'timer' ? 'Start' : 'Do it'}</button>` : ''}<button class="btn big wide panicbtn" data-a="urge">${icon('panic', 24)}Panic</button></div></section>
   ${nudge ? `<section class="stack"><p><b>${nudge}</b></p><div class="row">${actBtn({ label: 'Walk', act: 'walk' })}${actBtn({ label: 'Clean', act: 'clean' })}</div></section>` : ''}
+  <section class="stack"><div class="row spread"><h2>Today's three</h2><span class="soft">${got === 3 ? `+${C.QUEST_PRIZE} credits earned` : `${got} of 3 for +${C.QUEST_PRIZE}`}</span></div>
+    ${three.map(q => `<button class="quest ${q.done ? 'done' : ''}" data-a="${q.act || (n && startable ? 'task' : 'nudge')}" data-v="${q.act ? '' : n?.id || ''}">${tube(q.have / q.need, q.title, q.done ? 'Done' : `${q.have}/${q.need}`)}</button>`).join('')}</section>
   <section class="stack"><div class="row spread"><h2>${sd < 1 ? 'Warm-up day' : `Day ${sd}`}</h2><span class="soft">${cb >= 2 ? `Combo ${cb}, +${Math.min(cb, 10) * 5}% credits` : `${doneN} of ${list.length}`}</span></div>
     <div class="beads">${list.map(t => `<button data-a="bead" data-v="${t.id}" class="${state(t)}" aria-label="${esc(t.title)}, ${C.clock(t.at)}, ${{ done: 'done', next: 'up next', missed: 'missed', late: 'late', now: 'open now', later: 'later' }[state(t)]}"><i></i></button>`).join('')}</div></section>
   <section class="tiles"><button class="tile" data-a="water" aria-label="Drink a cup of water. ${cups} of ${g.cups} today">${tank(cups / g.cups, `${cups}/${g.cups}`, 'Tap to drink')}</button>
@@ -189,16 +203,22 @@ function weightChart(ws) {
   return `<p><b>${w.at(-1).lb} lb</b>, ${ch >= 0 ? 'up' : 'down'} ${Math.abs(ch)} lb since ${niceDate(w[0].d)}</p><svg viewBox="0 0 400 120" role="img" aria-label="Weight from ${w[0].lb} to ${w.at(-1).lb} pounds"><polyline points="${w.map(e => `${X(e)},${Y(e)}`).join(' ')}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${w.map(e => `<circle cx="${X(e)}" cy="${Y(e)}" r="3.5" fill="#fff"/>`).join('')}</svg>`;
 }
 const niceDate = d => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const BOOSTS = {
+  shield: { name: 'Streak shield', cost: 200, icon: 'shield', text: 'Miss a day, keep your streak. Hold up to 2.', have: () => (sum.shields ? `You have ${sum.shields}` : ''), blocked: () => sum.shields >= 2 && 'Full' },
+  double: { name: 'Double hour', cost: 75, icon: 'panic', text: 'Twice the credits for 60 minutes. Pop it before a workout. Once a day.', have: () => (sum.double > Date.now() ? `${Math.ceil((sum.double - Date.now()) / 60e3)} min left` : ''), blocked: () => (sum.double > Date.now() ? 'Running' : dayEvents('double').length && 'Tomorrow') },
+};
+const TABS = { creatures: 'c', finishes: 'f', scenes: 's' };
 V.shop = () => {
-  const s = sel || { kind: 'c', id: creature() }, isC = s.kind === 'c', it = isC ? CREATURES[s.id] : FINISHES[s.id], own = owns(s.kind, s.id), using = s.id === (isC ? creature() : finish()), left = it.price - sum.coins;
+  const s = sel || { kind: 'c', id: creature() }, isC = s.kind === 'c', it = KIND[s.kind].all[s.id], own = owns(s.kind, s.id), using = s.id === inUse(s.kind), left = it.price - sum.coins, picking = TABS[shopTab];
   const put = sum.pets[s.id] || 0, stage = stageOf(put), nx = STAGES[stage];
-  const card = (kind, id, x, img) => `<button class="card" data-a="sel" data-v="${kind}:${id}" aria-pressed="${s.kind === kind && s.id === id}"><img src="img/${img}.webp" alt="" width="150" height="150" loading="lazy"><b>${x.name}</b><small>${id === (kind === 'c' ? creature() : finish()) ? 'In use' : owns(kind, id) ? 'Yours' : x.price}</small></button>`;
+  const card = (kind, id, x) => `<button class="card" data-a="sel" data-v="${kind}:${id}" aria-pressed="${s.kind === kind && s.id === id}"><img src="img/${KIND[kind].pre + id}.webp" alt="" width="150" height="150" loading="lazy"><b>${x.name}</b><small>${id === inUse(kind) ? 'In use' : owns(kind, id) ? 'Yours' : x.price}</small></button>`;
   return `<div class="stack lg">
-  ${shopTab === 'rewards' ? '' : `<section class="stack pick"><div class="row spread"><h1>${it.name}</h1>${isC ? `<span class="soft">${it.perk}</span>` : ''}</div>
-    ${!own ? `${left > 0 ? tube(sum.coins / it.price, `${sum.coins} / ${it.price}`) : ''}<button class="btn go big wide" data-a="buyit" data-v="${s.kind}:${s.id}" ${left > 0 ? 'disabled' : ''}>${left > 0 ? `${left} to go` : `Unlock for ${it.price}`}</button>` : using ? (isC ? (nx ? `${tube((put - STAGES[stage - 1]) / (nx - STAGES[stage - 1]), `Size ${stage}`, `${nx - put} to grow`)}<div class="pair"><button class="btn go" data-a="treat" data-v="25" ${sum.coins < 25 ? 'disabled' : ''}>Feed 25</button><button class="btn" data-a="treat" data-v="100" ${sum.coins < 100 ? 'disabled' : ''}>Feed 100</button></div>` : '<p>Full size.</p>') : '<p class="soft">On your creature now.</p>') : `<button class="btn go big wide" data-a="useit" data-v="${s.kind}:${s.id}">Use ${it.name}</button>`}</section>`}
-  <div class="seg tabs">${[['creatures', 'Creatures'], ['finishes', 'Metals'], ['rewards', 'Real rewards']].map(([k, l]) => `<button data-a="shoptab" data-v="${k}" aria-pressed="${shopTab === k}">${l}</button>`).join('')}</div>
-  ${shopTab === 'creatures' ? `<div class="cards">${Object.entries(CREATURES).map(([k, x]) => card('c', k, x, k)).join('')}</div>` : shopTab === 'finishes' ? `<div class="cards">${Object.entries(FINISHES).map(([k, x]) => card('f', k, x, 'fin-' + k)).join('')}</div>`
-    : `<section class="stack"><p class="soft">Things you want in real life. Earn them first.</p><ul class="list">${rewards().map(x => `<li><span class="n">${esc(x.name)}<small>${x.cost} credits <button class="link sm" data-a="rmreward" data-v="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">Remove</button></small></span><button class="btn small ${sum.coins >= x.cost ? 'go' : ''}" data-a="redeem" data-v="${esc(x.id)}" ${sum.coins < x.cost ? 'disabled' : ''}>${sum.coins < x.cost ? `${x.cost - sum.coins} to go` : 'Claim'}</button></li>`).join('')}</ul></section>
+  ${!picking ? '' : `<section class="stack pick"><div class="row spread"><h1>${it.name}</h1>${isC ? `<span class="soft">${it.perk}</span>` : ''}</div>
+    ${!own ? `${left > 0 ? tube(sum.coins / it.price, `${sum.coins} / ${it.price}`) : ''}<button class="btn go big wide" data-a="buyit" data-v="${s.kind}:${s.id}" ${left > 0 ? 'disabled' : ''}>${left > 0 ? `${left} to go` : `Unlock for ${it.price}`}</button>` : using ? (isC ? (nx ? `${tube((put - STAGES[stage - 1]) / (nx - STAGES[stage - 1]), `Size ${stage}`, `${nx - put} to grow`)}<div class="pair"><button class="btn go" data-a="treat" data-v="25" ${sum.coins < 25 ? 'disabled' : ''}>Feed 25</button><button class="btn" data-a="treat" data-v="100" ${sum.coins < 100 ? 'disabled' : ''}>Feed 100</button></div>` : '<p>Full size.</p>') : '<p class="soft">You are using this one.</p>') : `<button class="btn go big wide" data-a="useit" data-v="${s.kind}:${s.id}">Use ${it.name}</button>`}</section>`}
+  <div class="seg tabs shoptabs">${[['creatures', 'Creatures'], ['finishes', 'Metals'], ['scenes', 'Scenes'], ['boosts', 'Boosts'], ['rewards', 'Real life']].map(([k, l]) => `<button data-a="shoptab" data-v="${k}" aria-pressed="${shopTab === k}">${l}</button>`).join('')}</div>
+  ${picking ? `<div class="cards">${Object.entries(KIND[picking].all).sort((x, z) => x[1].price - z[1].price).map(([k, x]) => card(picking, k, x)).join('')}</div>`
+    : shopTab === 'boosts' ? `<ul class="list boosts">${Object.entries(BOOSTS).map(([k, x]) => { const no = x.blocked(), gap = x.cost - sum.coins; return `<li>${icon(x.icon, 38)}<span class="n"><b>${x.name}</b><small>${x.text}${x.have() ? ` <b>${x.have()}.</b>` : ''}</small></span><button class="btn small ${no || gap > 0 ? '' : 'go'}" data-a="boost" data-v="${k}" ${no || gap > 0 ? 'disabled' : ''}>${no || (gap > 0 ? `${gap} to go` : x.cost)}</button></li>`; }).join('')}</ul>`
+    : `<section class="stack"><h1>Real life</h1><p class="soft">Things you want. Earn them first.</p><ul class="list">${rewards().map(x => `<li><span class="n">${esc(x.name)}<small>${x.cost} credits <button class="link sm" data-a="rmreward" data-v="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">Remove</button></small></span><button class="btn small ${sum.coins >= x.cost ? 'go' : ''}" data-a="redeem" data-v="${esc(x.id)}" ${sum.coins < x.cost ? 'disabled' : ''}>${sum.coins < x.cost ? `${x.cost - sum.coins} to go` : 'Claim'}</button></li>`).join('')}</ul></section>
       <form data-f="reward" class="stack"><h2>Add your own</h2><div class="two"><label class="f"><span>Reward</span><input name="name" maxlength="40" required placeholder="New hoodie"></label><label class="f"><span>Credits</span><input name="cost" type="number" min="10" max="5000" inputmode="numeric" required placeholder="1500"></label></div><button class="btn">Add it</button></form>`}</div>`;
 };
 V.rank = () => {
@@ -214,17 +234,19 @@ V.rank = () => {
   <section class="stats"><div><b>${sum.streak}</b><span>Streak</span></div><div><b>${sum.longest}</b><span>Longest</span></div><div><b>${sum.level}</b><span>Level</span></div></section>
   <section class="stack"><h2>Personal records</h2><ul class="list">${Object.entries(RECORDS).map(([k, [n, unit]]) => `<li><span class="n">${n}<small>${sum.records[k] ? `${sum.records[k].n} ${unit}, ${niceDate(sum.records[k].d)}` : 'No record yet'}</small></span><button class="btn small" data-a="record" data-v="${k}">${sum.records[k] ? 'Beat it' : 'Set it'}</button></li>`).join('')}</ul></section>
   <section class="stack"><h2>2027</h2><p class="soft">White means you cleared the day.</p><div class="year">${Array.from({ length: 12 }, (_, m) => `<span>${new Date(2027, m).toLocaleString('en-US', { month: 'short' })}</span>${Array.from({ length: 31 }, (_, d) => { const dt = new Date(2027, m, d + 1); if (dt.getMonth() !== m) return '<i class="no"></i>'; const k = `2027-${String(m + 1).padStart(2, '0')}-${String(d + 1).padStart(2, '0')}`, x = sum.days[k] || 0; return `<i class="${sum.cleared.has(k) ? 'c' : x >= 100 ? 'b' : x ? 'a' : ''} ${k === today() ? 'td' : ''}"></i>`; }).join('')}`).join('')}</div></section>
-  <section class="stack"><h2>Urges</h2><p>${u.length ? `<b>${won}</b> ridden out of ${u.length} logged.${cause ? ` Usual trigger: ${cause[0].toLowerCase()}.` : ''}${risk != null ? ` They show up most around ${C.clock(risk * 60)}, so plan to be around people or out of your room then.` : ''}` : 'Nothing logged. The button is on Today when you need it.'}</p></section></div>`;
+  <section class="stack"><h2>Urges</h2><p>${u.length ? `<b>${won}</b> ridden out of ${u.length} logged.${cause ? ` Usual trigger: ${cause[0].toLowerCase()}.` : ''}${risk != null ? ` They show up most around ${C.clock(risk * 60)}, so plan to be around people or out of your room then.` : ''}` : 'Nothing logged. Hit the red button when you need it.'}</p></section></div>`;
 };
 
 function render() {
   if (!st.settings) { renderWorld(); return renderSetup(); }
   renderWorld();
   const el = $('#view'), a = document.activeElement;
-  if (!(el.contains(a) && a.matches('input,textarea'))) { const y = el.scrollTop, k = a?.dataset?.a && el.contains(a) ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v ?? '')}"]` : ''; el.innerHTML = V[view](); el.scrollTop = y; if (k) el.querySelector(k)?.focus({ preventScroll: true }); }
-  $('#nav').innerHTML = [['today', 'Today'], ['coach', 'Coach'], ['body', 'Body'], ['shop', 'Shop'], ['rank', 'Rank']].map(([k, l]) => `<button data-a="go" data-v="${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(k)}${l}</button>`).join('');
-  $('#nav').style.setProperty('--i', ['today', 'coach', 'body', 'shop', 'rank'].indexOf(view));
+  if (!(el.contains(a) && a.matches('input,textarea'))) { const y = el.scrollTop, k = a?.dataset?.a && el.contains(a) ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v ?? '')}"]` : ''; el.innerHTML = V[view](); el.scrollTop = y; if (k) el.querySelector(k)?.focus({ preventScroll: true }); showTab(); }
+  if (!$('#pill')) $('#nav').innerHTML = '<i id="pill"></i><div></div>';
+  $('#nav div').innerHTML = [['today', 'Today'], ['coach', 'Coach'], ['body', 'Body'], ['shop', 'Shop'], ['rank', 'Rank']].map(([k, l]) => `<button data-a="go" data-v="${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(k)}${l}</button>`).join('');
+  const at = ['today', 'coach', 'body', 'shop', 'rank'].indexOf(view); if ($('#nav').style.getPropertyValue('--i') !== String(at)) { $('#nav').style.setProperty('--i', at); kick($('#pill')); }
 }
+const showTab = () => { const b = $('.shoptabs [aria-pressed=true]'); if (b) b.parentElement.scrollLeft = b.offsetLeft - (b.parentElement.clientWidth - b.offsetWidth) / 2; };
 function go(v) { if (v !== 'shop') sel = null; view = v; if (v === 'rank') loadBoard(); if ($('#view').contains(document.activeElement)) document.activeElement.blur(); render(); const mine = [...$('#view').querySelectorAll('.msg.me')].at(-1); if (v === 'coach' && mine) $('#view').scrollTop += mine.getBoundingClientRect().top - $('#view').getBoundingClientRect().top - 24; else $('#view').scrollTop = 0; }
 
 // The world board is a public file on the site. It shows itself once enough players are in it.
@@ -314,22 +336,20 @@ const remaining = t => Math.max(0, (t.held || t.end) - (t.held ? t.heldAt : Date
 function drawTimer(all) {
   const t = st.timer, el = $('#full'); if (!t) { el.hidden = true; $('#app').inert = false; return; }
   const left = remaining(t), txt = `${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')}`;
-  if (!all && !el.hidden) { const c = el.querySelector('.clock'), share = Math.min(1, left / (t.mins * 60e3)); if (t.shown !== txt) { t.shown = txt; if (t.task !== 'breathe') c.textContent = txt; el.querySelector('.ringwrap').innerHTML = ring(1 - share, null); if (t.task === 'urge') liquid.set({ energy: .15 + share * .85 }); } return; }
-  const over = left <= 0, urge = t.task === 'urge', move = /workout/.test(t.task);
+  if (!all && !el.hidden) { const c = el.querySelector('.clock'), share = Math.min(1, left / (t.mins * 60e3)); if (t.shown !== txt) { t.shown = txt; if (t.task !== 'breathe') c.textContent = txt; el.querySelector('.ringwrap').innerHTML = ring(1 - share, null); } return; }
+  const over = left <= 0, move = /workout/.test(t.task);
   const plan = move ? WORKOUTS[st.settings.profile.gear][Math.floor(C.seasonDay(t.d) / 2) & 1] : null, rounds = { 15: 2, 30: 3, 45: 4, 60: 5 }[t.mins] || 3;
   el.hidden = false; $('#app').inert = true;
   const f = finish(), c = creature(), calm = Math.min(1, left / (t.mins * 60e3));
   if (!el.querySelector('.timer')) el.innerHTML = '<div class="timer" role="dialog" aria-label="Timer"><div class="stage"><div class="ringwrap"></div><div class="clock" role="timer"></div></div><div id="full-body"></div></div>';
   const stage = el.querySelector('.stage'); if (liquid.el.parentElement !== stage) stage.prepend(liquid.el);
-  liquid.set({ creature: c, stage: stageOf(sum.pets[c] || 0), look: FINISHES[f].look, energy: over ? .1 : urge ? .15 + calm * .85 : t.task === 'breathe' ? .05 : move ? .75 : .3, breathe: !over && t.task === 'breathe', number: !over && t.task !== 'breathe' });
+  liquid.set({ creature: c, stage: stageOf(sum.pets[c] || 0), look: FINISHES[f].look, tint: FINISHES[f].tint || [1, 1, 1], energy: over ? .1 : t.task === 'breathe' ? .05 : move ? .75 : .3, breathe: !over && t.task === 'breathe', number: !over && t.task !== 'breathe' });
   el.querySelector('.ringwrap').innerHTML = ring(1 - calm, null); el.querySelector('.clock').textContent = t.task === 'breathe' || over ? '' : txt;
-  $('#full-body').innerHTML = `   <h1>${over ? (urge ? 'Ten minutes. You did that.' : 'Time. Nice work.') : esc(t.title)}</h1>
+  $('#full-body').innerHTML = `   <h1>${over ? 'Time. Nice work.' : esc(t.title)}</h1>
    ${t.held ? `<div class="stack"><p><b>Still going?</b> The clock is paused until you tap.</p><button class="btn go wide" data-a="still">Still going</button></div>` : ''}
    ${!over && t.task === 'breathe' ? '<p class="soft">Breathe in while it grows. Breathe out while it shrinks. Two minutes.</p>' : ''}
-   ${!over && urge ? `<p>Watch it settle. The urge does the same. You only have to outlast it.</p><ul class="list">${URGE_PLACES[t.place][1].map((x, i) => `<li><span class="n">${x}</span><button class="btn small ${t.ticks.includes(i) ? 'go' : ''}" data-a="uptick" data-v="${i}" aria-pressed="${t.ticks.includes(i)}" aria-label="${x}: done">${t.ticks.includes(i) ? icon('check', 20) : 'Done'}</button></li>`).join('')}</ul>` : ''}
    ${!over && plan ? `<p>${rounds} rounds of these. Rest 1 to 2 minutes between rounds. Stop if something hurts.</p><ul class="list">${plan.map(([n, how, reps]) => `<li><span class="n">${n}, ${reps}<small>${how}</small></span></li>`).join('')}</ul>` : ''}
-   ${over ? (urge ? `<div class="stack" style="width:100%"><button class="btn go wide" data-a="won">It passed</button><button class="btn wide" data-a="more">Still strong, 5 more minutes</button><button class="link" data-a="slip">I slipped</button></div>` : `<button class="btn go wide" data-a="claimtimer">Collect my points</button>`)
-      : `<p class="sm">${urge ? '' : 'Keep Season 27 open so you hear the bell.'}</p><button class="link" data-a="quit">${urge ? 'I slipped' : 'Quit, no points'}</button>`}`;
+   ${over ? '<button class="btn go wide" data-a="claimtimer">Collect my points</button>' : '<p class="sm">Keep Season 27 open so you hear the bell.</p><button class="link" data-a="quit">Quit, no points</button>'}`;
   if (all === 'focus') el.querySelector('button')?.focus();
 }
 setInterval(() => {
@@ -344,22 +364,27 @@ setInterval(() => {
   if (left <= 0 && !t.rang) { t.rang = true; save(); chime(); navigator.vibrate?.([200, 80, 200]); return drawTimer('focus'); }
   if (left > 0) drawTimer(false);
 }, 500);
-setInterval(() => { if (!st.timer && !$('#sheet').open) render(); }, 30000);
+setInterval(() => { if (!st.timer && !fighting && !$('#sheet').open) render(); }, 30000);
 
 function finishTimer() {
   const t = st.timer; if (!t || remaining(t) > 0) return;
   st.timer = null; lock?.release?.(); save(); drawTimer();
-  if (t.task === 'breathe') { const paid = dayEvents('breathe').length < 2, r = paid ? earn(5) : { xp: 0, coins: 0 }; add({ k: 'breathe', ...r }); celebrate(r, 'Calmer.'); return render(); }
-  if (t.free) { const paid = dayEvents('bonus').length < 3, r = paid ? earn(C.timerXp({ id: 'x', free: true }, t.mins), /walk|workout/.test(t.task) ? 'move' : 'focus') : { xp: 0, coins: 0 }; add({ k: 'bonus', title: t.title, ...r }); checks(); celebrate(r, paid ? 'Bonus round done.' : 'Done. You hit the 3 bonus limit for today.'); return render(); }
+  if (t.task === 'breathe') { const paid = dayEvents('breathe').length < 2, r = paid ? earn(5) : { xp: 0, coins: 0 }; add({ k: 'breathe', ...r }); checks(); celebrate(r, 'Calmer.'); return render(); }
+  if (t.free) { const paid = dayEvents('bonus').length < 3, r = paid ? earn(C.timerXp({ id: 'x', free: true }, t.mins), /walk|workout/.test(t.task) ? 'move' : 'focus') : { xp: 0, coins: 0 }; add({ k: 'bonus', title: t.title, on: typeOf(t.task), mins: t.mins, ...r }); checks(); celebrate(r, paid ? 'Bonus round done.' : 'Done. You hit the 3 bonus limit for today.'); return render(); }
   const task = C.tasksFor(st.settings, t.d).find(x => x.id === t.task) || { id: t.task, title: t.title, xp: 10, at: 0 };
   if (t.d !== today()) return toast('That timer was from yesterday, so it does not count today.');
-  claim(task, C.timerXp(task, t.mins));
+  claim(task, C.timerXp(task, t.mins), false, t.mins);
   if (t.task === 'workout') setTimeout(() => sheet('Beat a record?', `<div class="stack"><p>Try for a new best while you're warm, or call it a day.</p>${Object.entries(RECORDS).map(([k, [n]]) => `<button class="btn wide" data-a="record" data-v="${k}">${n}${sum.records[k] ? `, best ${sum.records[k].n}` : ''}</button>`).join('')}</div>`), 1500);
 }
-function urgeDone(res) {
-  const t = st.timer; if (t?.task === 'urge') { if (res === 'won' && remaining(t) > 0) return; st.timer = null; lock?.release?.(); save(); drawTimer(); }
-  if (res === 'won') { const paid = dayEvents('urge').filter(e => e.res === 'won').length < 4, r = paid ? earn(25, 'urge') : { xp: 0, coins: 0 }; const e = { id: `urge-${Date.now()}-${newCode(5)}`, k: 'urge', res, place: t?.place, ...r }; add(e); checks(); celebrate(r, 'You beat it.'); render(); return triggerSheet('What set it off?', 'won'); }
-  triggerSheet('What set it off?', 'slip');
+function panic() {
+  if (fighting || st.timer) return; close(); const c = creature(), f = FINISHES[finish()], box = $('#app'); fighting = true; box.inert = true; zap('punch');
+  const end = fn => x => { fighting = false; box.inert = false; render(); fn(x); };
+  openPanic({ root: $('#fight'), liquid, from: lastTap || { x: innerWidth / 2, y: innerHeight / 2 }, mine: { creature: c, stage: stageOf(sum.pets[c] || 0), look: f.look, tint: f.tint || [1, 1, 1] }, sound: zap, leaveIcon: icon('close'),
+    onWin: end(won), onSlip: end(() => triggerSheet('What set it off?', 'slip')), onLeave: end(() => {}) });
+}
+function won(x) {
+  const paid = dayEvents('urge').filter(e => e.res === 'won').length < 4, r = paid ? earn(25, 'urge') : { xp: 0, coins: 0 };
+  add({ id: `urge-${Date.now()}-${newCode(5)}`, k: 'urge', res: 'won', secs: x.seconds, ...r }); checks(); celebrate(r, 'You beat it.'); render(); triggerSheet('What set it off?', 'won');
 }
 function triggerSheet(title, res) { sheet(title, `<div class="stack"><p>${res === 'slip' ? "You didn't lose credits or your streak. One tap here helps you spot the pattern." : 'One tap helps you spot the pattern.'}</p><div class="row">${TRIGGERS.map(x => `<button class="btn small" data-a="${res === 'slip' ? 'slipped' : 'trig'}" data-v="${x}">${x}</button>`).join('')}</div></div>`); }
 
@@ -442,18 +467,17 @@ const ACT = {
   unwater: () => { const w = dayEvents('water').at(-1); if (w) { add({ k: 'undo', ref: w.id }); render(); } }, undo: v => { add({ k: 'undo', ref: v }); render(); },
   walk: () => openOr('walk', { title: 'Go outside and walk', mins: [15, 30] }), clean: () => openOr('clean', { title: 'Clean your room', mins: [10, 20] }), focus: () => openOr('focus', { title: 'Focus round', mins: [25, 45, 60] }), workout: () => { const t = tasks().find(x => x.id === 'workout'); if (t && isDone(t)) return toast('You trained today. Muscle grows on rest, so eat and sleep.'); if (t) return startTask('workout'); openOr('workout', { title: 'Extra workout', mins: [15, 30] }); },
   breathe: () => startTimer({ task: 'breathe', title: 'Slow breathing', mins: 2 }), begin: v => startTimer(JSON.parse(v)),
-  urge: () => sheet('Where are you?', `<div class="stack"><p>Urges are normal. This one will pass. Pick where you are and I'll tell you what to do.</p>${Object.entries(URGE_PLACES).map(([k, [l]]) => `<button class="btn wide" data-a="urgego" data-v="${k}">${l}</button>`).join('')}</div>`),
-  urgego: v => startTimer({ task: 'urge', title: 'Get moving. Ten minutes.', mins: 10, place: v }), uptick: v => { const t = st.timer, i = +v; t.ticks = t.ticks.includes(i) ? t.ticks.filter(x => x !== i) : [...t.ticks, i]; save(); const y = $('#full').scrollTop; drawTimer(true); $('#full').scrollTop = y; },
-  won: () => urgeDone('won'), more: () => { Object.assign(st.timer, { end: Date.now() + 5 * 60e3, rang: false }); save(); drawTimer(true); }, slip: () => { close(); urgeDone('slip'); },
+  urge: panic, slip: () => { close(); triggerSheet('What set it off?', 'slip'); }, nudge: () => toast('Finish what is on your list. This one fills itself.'),
   slipped: v => { const first = !dayEvents('urge').some(e => e.res === 'slip'); add({ k: 'urge', res: 'slip', trigger: v, ...(first ? { xp: 5, coins: 5 } : {}) }); sheet('Logged. Moving on.', `<div class="stack"><p>Slipping once doesn't undo what you've built. Drink some water, then do one small thing.</p>${next() ? `<button class="btn go wide" data-a="task" data-v="${next().id}">${esc(next().title)}</button>` : ''}<button class="btn wide" data-a="journal">Empty my head</button></div>`); },
   trig: v => { const e = sum.ev.filter(x => x.k === 'urge').at(-1); if (e) { add({ k: 'undo', ref: e.id }, { ...e, id: e.id + '-t', trigger: v }); } close(); },
-  quit: () => { const t = st.timer; if (t.task === 'urge') return urgeDone('slip'); st.timer = null; lock?.release?.(); save(); drawTimer(); render(); }, still: () => { const t = st.timer; t.end += Date.now() - t.heldAt; t.held = null; t.check = checkIn(); save(); drawTimer(true); }, claimtimer: finishTimer,
+  quit: () => { st.timer = null; lock?.release?.(); save(); drawTimer(); render(); }, still: () => { const t = st.timer; t.end += Date.now() - t.heldAt; t.held = null; t.check = checkIn(); save(); drawTimer(true); }, claimtimer: finishTimer,
   ate: v => ate(...FOODS[+v]), say, clearchat: () => { st.chat = []; save(); render(); }, guide: v => guideSheet(v),
   snap: () => { const v = $('#camwrap video'); if (v?.videoWidth) checkFace(v, v.videoWidth, v.videoHeight); },
   treat: v => { const c = +v, id = creature(), was = stageOf(sum.pets[id] || 0); if (sum.coins < c) return; add({ k: 'treat', pet: id, cost: c }); burst(); toast(stageOf(sum.pets[id]) > was ? 'It grew!' : 'Fed.'); render(); liquid.set({ energy: 1 }); setTimeout(renderWorld, 1800); },
-  sel: v => { const [kind, id] = v.split(':'); sel = { kind, id }; plop(.8); const y = $('#view'); render(); y.scrollTo({ top: 0, behavior: 'smooth' }); }, shoptab: v => { shopTab = v; sel = v === 'finishes' ? { kind: 'f', id: finish() } : v === 'creatures' ? { kind: 'c', id: creature() } : null; render(); $('#view').scrollTop = 0; },
-  aim: v => { shopTab = 'creatures'; go('shop'); sel = { kind: 'c', id: v }; render(); }, useit: v => { const [kind, id] = v.split(':'); if (!owns(kind, id)) return; setSettings(kind === 'c' ? { creature: id } : { finish: id }); burst(); render(); },
-  buyit: v => { const [kind, id] = v.split(':'), x = (kind === 'c' ? CREATURES : FINISHES)[id]; if (!buy(kind === 'c' ? id : 'fin-' + id, x.price, x.name)) return; setSettings(kind === 'c' ? { creature: id } : { finish: id }); burst(); chime(); render(); },
+  sel: v => { const [kind, id] = v.split(':'); sel = { kind, id }; plop(.8); const y = $('#view'); render(); y.scrollTo({ top: 0, behavior: 'smooth' }); }, shoptab: v => { shopTab = v; sel = TABS[v] ? { kind: TABS[v], id: inUse(TABS[v]) } : null; render(); $('#view').scrollTop = 0; },
+  aim: v => { shopTab = 'creatures'; go('shop'); sel = { kind: 'c', id: v }; render(); }, useit: v => { const [kind, id] = v.split(':'); if (!owns(kind, id)) return; setSettings({ [KIND[kind].key]: id }); burst(); render(); },
+  boost: v => { const x = BOOSTS[v]; if (x.blocked() || sum.coins < x.cost) return; add({ k: v, cost: x.cost, ...(v === 'double' ? { until: Date.now() + 3600e3 } : {}) }); burst(); chime(); toast(v === 'double' ? 'Double credits. Go.' : 'Shield up.'); render(); },
+  buyit: v => { const [kind, id] = v.split(':'), x = KIND[kind].all[id]; if (!buy(KIND[kind].pre + id, x.price, x.name)) return; setSettings({ [KIND[kind].key]: id }); burst(); chime(); render(); },
   redeem: v => { const x = rewards().find(q => q.id === v); if (!x || sum.coins < x.cost) return; add({ k: 'reward', name: x.name, cost: x.cost }); burst(); chime(); toast(`${x.name}. You earned it.`); render(); }, rmreward: v => { setSettings({ rewards: rewards().filter(x => x.id !== v) }); render(); },
   bead: v => { const t = tasks().find(x => x.id === v); if (t && !isDone(t) && C.canStart(t, today(), Date.now())) return startTask(v); toast(`${t.title}, ${C.clock(t.at)}${isDone(t) ? '. Done.' : ''}`); },
   weigh: () => sheet('Weigh in', `<form data-f="weigh" class="stack"><label class="f"><span>Weight in pounds</span><input name="lb" type="number" step="0.1" min="60" max="500" inputmode="decimal" required></label><button class="btn go">Save weight</button></form>`),
@@ -508,9 +532,11 @@ document.addEventListener('keydown', e => { const b = e.target.closest?.('[data-
 document.addEventListener('keyup', drop); document.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
 
 /* ---------- start ---------- */
-async function pollPc() { try { const s = await api('/api/status'); pc = { on: true, ...s }; if (view === 'today' && !$('#sheet').open && !st.timer && st.settings) render(); } catch { pc = { on: false, ai: false, usage: null }; } }
+async function pollPc() { try { const s = await api('/api/status'); pc = { on: true, ...s }; if (view === 'today' && !$('#sheet').open && !st.timer && !fighting && st.settings) render(); } catch { pc = { on: false, ai: false, usage: null }; } }
 (async () => {
   if (LOCAL) { try { const b = await api('/api/state'); if (b.settings) { st.events = C.merge(st.events, b.events || []); if ((b.settings.rev || 0) > (st.settings?.rev || 0)) st.settings = b.settings; recount(); save(); } } catch { /* helper has no save yet */ } await pollPc(); setInterval(pollPc, 60000); }
-  render(); drawTimer(true); linkUp(); navigator.storage?.persist?.();
+  if (st.timer?.task === 'urge') st.timer = null;
+  render(); drawTimer(true); linkUp(); setTimeout(() => liquid.warm('skull'), 2500); // so panic mode opens at once
+  navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
